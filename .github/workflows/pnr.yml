@@ -75,7 +75,7 @@ jobs:
         with:
           name: pnr-${{ env.PDK }}-${{ env.VARIANT }}
           path: |
-            syn/orfs/results_${{ env.PDK }}.md
+            results/pnr_${{ env.PDK }}.md
             orfs_work/reports/
             orfs_work/logs/
             orfs_work/results/**/6_final.gds
@@ -98,7 +98,7 @@ jobs:
             echo "## OpenROAD results (one FDA lane)"
             echo
             first=1
-            for f in $(find artifacts -name 'results_*.md' | sort); do
+            for f in $(find artifacts -name 'pnr_*.md' | sort); do
               if [ $first -eq 1 ]; then grep -E '^\| (variant|---)' "$f"; first=0; fi
               grep -E '^\| k' "$f" || true
             done

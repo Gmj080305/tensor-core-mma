@@ -15,8 +15,15 @@ import os
 import re
 
 
+# Physical-only cells (filler, decap, well tap). ASAP7 reports them as
+# fill_cell / tap_cell; gt2n lumps decap, filler and tap into "other".
+# Excluding them gives a logic area that is comparable across platforms.
+PHYSICAL_ONLY = ("fill_cell", "tap_cell", "other")
+
+
 def from_json(variant_dirs):
     found = {}
+    classes = {}
     for d in variant_dirs:
         for path in glob.glob(os.path.join(d, "**", "*.json"), recursive=True):
             try:
@@ -31,10 +38,16 @@ def from_json(variant_dirs):
                     continue
                 if "timing__setup__ws" in k:
                     found.setdefault("wns", val)
+                elif "timing__hold__ws" in k:
+                    found.setdefault("hold", val)
+                elif "design__instance__area__class:" in k:
+                    classes.setdefault(k.split("class:")[-1], val)
                 elif "design__instance__area" == k.split("finish__")[-1]:
                     found.setdefault("area", val)
                 elif "power__total" in k:
                     found.setdefault("power", val)
+    if classes:
+        found["area"] = round(sum(v for c, v in classes.items() if c not in PHYSICAL_ONLY), 2)
     return found
 
 
@@ -63,7 +76,7 @@ def main():
     ap.add_argument("--design", default="tc_fda")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    unit = "ps" if a.pdk == "asap7" else "ns"
+    unit = "ps" if a.pdk in ("asap7", "gt2n") else "ns"
     base = a.work
     rows = []
     for rdir in sorted(glob.glob(os.path.join(base, "reports", a.pdk, a.design, "*"))):
@@ -75,11 +88,14 @@ def main():
         rows.append((variant, m))
     with open(a.out, "w") as o:
         o.write("# ORFS results: one FDA lane, %s\n\n" % a.pdk)
-        o.write("| variant | worst setup slack (%s) | std-cell area (um^2) | total power (W) |\n" % unit)
-        o.write("|---|---|---|---|\n")
+        o.write("| variant | worst setup slack (%s) | worst hold slack (%s) | logic area (um^2) | total power (W) |\n"
+                % (unit, unit))
+        o.write("|---|---|---|---|---|\n")
         for variant, m in rows:
-            o.write("| %s | %s | %s | %s |\n" % (variant, m.get("wns", ""), m.get("area", ""), m.get("power", "")))
-        o.write("\nAchievable clock period = constraint period - worst slack.\n")
+            o.write("| %s | %s | %s | %s | %s |\n" % (variant, m.get("wns", ""), m.get("hold", ""),
+                                                     m.get("area", ""), m.get("power", "")))
+        o.write("\nAchievable clock period = constraint period - worst slack.\n"
+                "Logic area excludes physical-only cells (filler, decap, well tap).\n")
     print("wrote %s (%d variants)" % (a.out, len(rows)))
 
 
