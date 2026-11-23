@@ -24,12 +24,12 @@ result.
 
 What these numbers say:
 
-* **BF16 is cheap with a shared multiplier.** Adding BF16 costs +4.5% (estimated transistors) over an FP16-only lane. A separate 8x8 BF16 multiplier would cost +20.4%.
+* **BF16 is cheaper with a shared multiplier.** Adding BF16 costs +4.5% (estimated transistors) over an FP16-only lane; a separate 8x8 BF16 multiplier would cost +20.4%. After place and route in GT2N the costs are +12.5% and +19.6% (section 3): the generic estimate under-counts the shared case.
 * **An 8-product lane costs 1.79x a 4-product lane** for 2x the products. The fixed parts (accumulator path, normaliser, packer) are amortised over more products.
 * **Widening the window from 24 to 28 bits costs +5.3%.** This is a measure of how much area NVIDIA's narrow truncating window saves, one of the open questions from the scoping review.
 * **Pipelining.** Depth drops from 183 (1 stage) to 64 (5 stages) at +11% transistors, mostly flops. A sixth stage adds 74 flops and no depth: the unpack + multiply stage is now critical.
 
-## 2. OpenROAD-flow-scripts (ASAP7 / Sky130)
+## 2. OpenROAD-flow-scripts (ASAP7 / GT2N / Sky130)
 
 ### On GitHub Actions (no local install)
 
@@ -74,9 +74,37 @@ ORFS changes its report formats between releases. If `collect.py` leaves a
 column empty, open `reports/<pdk>/tc_fda/<variant>/6_finish.rpt` (under
 `WORK_HOME`, or `flow/` locally) and adjust the regex.
 
-Suggested experiments, in order:
+Setting `TC_CLK_PERIOD` adds `_p<period>` to the variant name, so runs at
+different periods do not overwrite each other. GT2N needs
+`MAX_ROUTING_LAYER` in the design config (the platform has no default);
+`syn/orfs/gt2n/config.mk` uses M10 and restricts the cells to SVT.
 
-1. Stages 3 to 6 at a fixed period: area and slack versus depth (the "pipeline sweep" bullet).
-2. BF16 on/off and shared/split multiplier at the best depth: does the +4.5% hold after placement?
-3. F = 24 vs 28: the area cost of a more precise window.
-4. Multi-corner: ASAP7 ships several corners. Close timing at the slow corner and report all of them.
+Remaining experiments:
+
+1. F = 24 vs 28: the area cost of a more precise window.
+2. Multi-corner: ASAP7 ships several corners. Close timing at the slow corner and report all of them.
+
+## 3. Place-and-route results (measured)
+
+Local ORFS build (2026-11-16); it reproduces the CI ASAP7 numbers exactly.
+Tables: [results/pnr_asap7.md](../results/pnr_asap7.md),
+[results/pnr_gt2n.md](../results/pnr_gt2n.md), comparison and caveats:
+[results/pnr_comparison.md](../results/pnr_comparison.md).
+
+* **Method.** Stages 3-6 at a fixed period (ASAP7 1000 ps, GT2N 500 ps), then
+  a bisection of the period at 5 stages until setup slack crosses zero, then
+  the BF16 variants at that period. Every run: 0 route DRC, and ORFS's
+  equivalence check proves the final netlist equal to the synthesis netlist.
+* **Logic area** excludes physical-only cells (filler, decap, well tap).
+  ORFS reports GT2N's decap, filler and tap cells as class "other" and counts
+  them in the std-cell area, which made GT2N look as large as ASAP7 until
+  `collect.py` was changed to exclude them on both platforms.
+* **5 stages:** ASAP7 closes 950 ps (1.05 GHz, 1,573 um^2), GT2N closes
+  525 ps (1.90 GHz, 663 um^2). The worst GT2N path is the normalise-and-pack
+  stage (`c5_d` -> `co_d`).
+* **BF16 (GT2N, 525 ps):** FP16-only 589 um^2; shared multiplier 663 um^2
+  (+12.5%, the only variant that closes); separate multiplier 705 um^2
+  (+19.6%). After synthesis alone the shared case is already +10.3%, so the
+  generic Yosys estimate (+4.5%) is the main source of the gap.
+* **Hold:** GT2N margins are sub-picosecond with a single corner, and two runs
+  fail hold (3 stages at 500 ps, 5 stages at 510 ps).
