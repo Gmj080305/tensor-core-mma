@@ -2,9 +2,12 @@ model/build/
 cuda/build/
 tb/verilator/obj_*/
 syn/orfs/gen/
-results/
+results/*
+!results/summary.txt
+!results/pnr_*.md
 probes/*.bin
 probes/*.out
+probes/*.families.txt
 __pycache__/
 *.o
 *.vcd

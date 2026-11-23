@@ -1,0 +1,125 @@
+# GPU characterisation run, 2026-11-23T02:45Z
+NVIDIA GeForce RTX 3050 Laptop GPU, 595.104.02
+device: NVIDIA GeForce RTX 3050 Laptop GPU (sm_86, 16 SMs, 3.7 GB)
+layout self-check (fp16, wmma): worst relative error 1.38e-07 -> OK
+layout self-check (bf16, wmma): worst relative error 1.23e-07 -> OK
+ran 825 tiles (fp16) through wmma -> results/fp16.wmma.gpu.out
+device: NVIDIA GeForce RTX 3050 Laptop GPU (sm_86, 16 SMs, 3.7 GB)
+layout self-check (fp16, mma): worst relative error 1.38e-07 -> OK
+layout self-check (bf16, mma): worst relative error 1.23e-07 -> OK
+ran 825 tiles (fp16) through mma -> results/fp16.mma.gpu.out
+evaluated 825 tiles (fp16) with block_k=8 align_frac=24 align_ref=nominal zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+fp16: WMMA and mma.sync results are bit-identical
+== fp16: GPU (wmma) vs model default hypothesis
+family (fp16)                elements   mismatch
+align_bits                       1024          0
+block_size                       1024          0
+chain_order                       256          0
+trunc_mode                        768          0
+final_round                       512          0
+zero_in_emax                      512          0
+align_ref_product_msb             768          0
+align_ref_subnormal               256          0
+subnormal_in                      512          0
+subnormal_out                     256          0
+overflow                          256          0
+    tile 24 D[7][7]: gpu 00000000 (0)  model 80000000 (-0)  c=80000000 nonzero k=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+specials                          256          1
+random_normal                   51200          0
+random_wide                     51200          0
+random_subnormal                51200          0
+random_cancel                   51200          0
+TOTAL mismatches: 1
+== fp16: parameter fit
+432 configurations tried against 211200 GPU output elements (fp16)
+rank  mismatches  configuration
+   1           1  block_k=8 align_frac=24 align_ref=nominal zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   2           1  block_k=8 align_frac=24 align_ref=nominal zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=0 daz=0
+   3          45  block_k=8 align_frac=24 align_ref=nominal zero_in_emax=1 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   4          45  block_k=8 align_frac=24 align_ref=nominal zero_in_emax=1 trunc=signmag round=rz overflow_to_inf=0 daz=0
+   5       29966  block_k=8 align_frac=24 align_ref=actual zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   6       29966  block_k=8 align_frac=24 align_ref=actual zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=0 daz=0
+   7       53054  block_k=8 align_frac=25 align_ref=actual zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   8       53054  block_k=8 align_frac=25 align_ref=actual zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=0 daz=0
+
+per-family mismatches for the best configuration:
+  align_bits                          0 / 1024
+  block_size                          0 / 1024
+  chain_order                         0 / 256
+  trunc_mode                          0 / 768
+  final_round                         0 / 512
+  zero_in_emax                        0 / 512
+  align_ref_product_msb               0 / 768
+  align_ref_subnormal                 0 / 256
+  subnormal_in                        0 / 512
+  subnormal_out                       0 / 256
+  overflow                            0 / 256
+  specials                            1 / 256
+  random_normal                       0 / 51200
+  random_wide                         0 / 51200
+  random_subnormal                    0 / 51200
+  random_cancel                       0 / 51200
+
+RESULT: no configuration in the grid matches exactly; inspect the families with mismatches (scripts/compare_dumps.py) and extend the model.
+device: NVIDIA GeForce RTX 3050 Laptop GPU (sm_86, 16 SMs, 3.7 GB)
+layout self-check (fp16, wmma): worst relative error 1.38e-07 -> OK
+layout self-check (bf16, wmma): worst relative error 1.23e-07 -> OK
+ran 827 tiles (bf16) through wmma -> results/bf16.wmma.gpu.out
+device: NVIDIA GeForce RTX 3050 Laptop GPU (sm_86, 16 SMs, 3.7 GB)
+layout self-check (fp16, mma): worst relative error 1.38e-07 -> OK
+layout self-check (bf16, mma): worst relative error 1.23e-07 -> OK
+ran 827 tiles (bf16) through mma -> results/bf16.mma.gpu.out
+evaluated 827 tiles (bf16) with block_k=8 align_frac=24 align_ref=nominal zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+bf16: WMMA and mma.sync results are bit-identical
+== bf16: GPU (wmma) vs model default hypothesis
+family (bf16)                elements   mismatch
+align_bits                       1024          0
+block_size                       1024          0
+chain_order                       256          0
+trunc_mode                        768          0
+final_round                       512          0
+zero_in_emax                      512          0
+align_ref_product_msb             768          0
+align_ref_subnormal               256          0
+subnormal_in                      512          0
+subnormal_out                     768          0
+overflow                          256          0
+    tile 26 D[7][7]: gpu 00000000 (0)  model 80000000 (-0)  c=80000000 nonzero k=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+specials                          256          1
+random_normal                   51200          0
+random_wide                     51200          0
+random_subnormal                51200          0
+random_cancel                   51200          0
+TOTAL mismatches: 1
+== bf16: parameter fit
+432 configurations tried against 211712 GPU output elements (bf16)
+rank  mismatches  configuration
+   1           1  block_k=8 align_frac=24 align_ref=nominal zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   2          41  block_k=8 align_frac=24 align_ref=nominal zero_in_emax=1 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   3        5821  block_k=8 align_frac=25 align_ref=actual zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   4        9629  block_k=8 align_frac=24 align_ref=actual zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   5       12228  block_k=8 align_frac=25 align_ref=nominal zero_in_emax=1 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   6       12284  block_k=8 align_frac=25 align_ref=nominal zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   7       13049  block_k=4 align_frac=24 align_ref=nominal zero_in_emax=0 trunc=signmag round=rz overflow_to_inf=1 daz=0
+   8       13089  block_k=4 align_frac=24 align_ref=nominal zero_in_emax=1 trunc=signmag round=rz overflow_to_inf=1 daz=0
+
+per-family mismatches for the best configuration:
+  align_bits                          0 / 1024
+  block_size                          0 / 1024
+  chain_order                         0 / 256
+  trunc_mode                          0 / 768
+  final_round                         0 / 512
+  zero_in_emax                        0 / 512
+  align_ref_product_msb               0 / 768
+  align_ref_subnormal                 0 / 256
+  subnormal_in                        0 / 512
+  subnormal_out                       0 / 768
+  overflow                            0 / 256
+  specials                            1 / 256
+  random_normal                       0 / 51200
+  random_wide                         0 / 51200
+  random_subnormal                    0 / 51200
+  random_cancel                       0 / 51200
+
+RESULT: no configuration in the grid matches exactly; inspect the families with mismatches (scripts/compare_dumps.py) and extend the model.
+RESULT: mismatches found; read results/summary.txt (fit ranking + failing families).

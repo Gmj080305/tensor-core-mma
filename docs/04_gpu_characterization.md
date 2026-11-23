@@ -4,9 +4,27 @@ Goal: measure how the RTX 3050's tensor cores round, and fix the model
 parameters (doc 01) to what the hardware does. The RTL is then signed off
 against those parameters.
 
-**Status:** not yet run. The CUDA programs compile for sm_86 with clang 18
-against the CUDA 12.6 headers, and `ptxas` accepts the `mma.sync` PTX. They
-have not been executed: no GPU was available while building the repository.
+**Status:** run on an RTX 3050 Laptop GPU (GA107, sm_86, driver 595.104,
+CUDA 12.0) on 2026-11-23. Full output: [results/summary.txt](../results/summary.txt).
+
+| | FP16 | BF16 |
+|---|---|---|
+| Output elements compared | 211,200 | 211,712 |
+| Mismatches vs the default hypothesis | 1 | 1 |
+| WMMA vs `mma.sync` | bit-identical | bit-identical |
+
+Every numeric parameter of the default hypothesis is confirmed: 8-product
+blocks, a 24-bit alignment window, per-term truncation without sticky bits,
+round toward zero, subnormal inputs and outputs, overflow to infinity. The
+`mma.sync` layout self-check passes.
+
+The one mismatch per format is the `specials` probe where all 16 products are
+`(-0) x 1` and `c = -0`: the GPU returns `+0`, the model `-0`. The probe with
+`3 x 5 + 3 x (-5)` and `c = -0` returns `+0` on both. This is consistent with
+a datapath that sums in two's complement, which has a single zero, and never
+produces `-0` from an exact-zero sum. The model and RTL keep the IEEE rule
+(doc 01, section 6); matching the GPU would remove the `s0_zneg` logic in
+`tc_fda`.
 
 ## Setup
 
