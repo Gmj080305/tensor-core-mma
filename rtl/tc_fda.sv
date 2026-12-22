@@ -51,7 +51,7 @@ module tc_fda #(
     logic [NT*TW-1:0] s0_mag;
     logic [NT*EW-1:0] s0_exp;
     logic [NT-1:0]    s0_neg, s0_zero;
-    logic             s0_nan, s0_pinf, s0_ninf, s0_zneg;
+    logic             s0_nan, s0_pinf, s0_ninf;
 
     logic [K-1:0]     p_nan, p_pinf, p_ninf;
     logic             fmt;
@@ -91,18 +91,16 @@ module tc_fda #(
         assign s0_pinf             = (|p_pinf) | (ic & ~sc);
         assign s0_ninf             = (|p_ninf) | (ic &  sc);
     end
-    // -0 result only if every term is a zero carrying a negative sign
-    assign s0_zneg = &(s0_zero & s0_neg);
 
     // ---- cut C1 ----
     logic             s1_v;
     logic [NT*TW-1:0] s1_mag;
     logic [NT*EW-1:0] s1_exp;
     logic [NT-1:0]    s1_neg, s1_zero;
-    logic [3:0]       s1_flags;
+    logic [2:0]       s1_flags;
     tc_pipe #(.W(1), .EN(CUTS[0]), .RST(1)) c1_v (.clk, .rst_n, .d(in_valid), .q(s1_v));
-    tc_pipe #(.W(NT*TW + NT*EW + 2*NT + 4), .EN(CUTS[0])) c1_d (.clk, .rst_n,
-        .d({s0_mag, s0_exp, s0_neg, s0_zero, s0_nan, s0_pinf, s0_ninf, s0_zneg}),
+    tc_pipe #(.W(NT*TW + NT*EW + 2*NT + 3), .EN(CUTS[0])) c1_d (.clk, .rst_n,
+        .d({s0_mag, s0_exp, s0_neg, s0_zero, s0_nan, s0_pinf, s0_ninf}),
         .q({s1_mag, s1_exp, s1_neg, s1_zero, s1_flags}));
 
     // ------------------------------------------------------------------
@@ -145,10 +143,10 @@ module tc_fda #(
     logic [NT*TW-1:0] s2_mag;
     logic [NT*EW-1:0] s2_exp;
     logic [NT-1:0]    s2_neg, s2_zero;
-    logic [3:0]       s2_flags;
+    logic [2:0]       s2_flags;
     logic [EW-1:0]    s2_emax;
     tc_pipe #(.W(1), .EN(CUTS[1]), .RST(1)) c2_v (.clk, .rst_n, .d(s1_v), .q(s2_v));
-    tc_pipe #(.W(NT*TW + NT*EW + 2*NT + 4 + EW), .EN(CUTS[1])) c2_d (.clk, .rst_n,
+    tc_pipe #(.W(NT*TW + NT*EW + 2*NT + 3 + EW), .EN(CUTS[1])) c2_d (.clk, .rst_n,
         .d({s1_mag, s1_exp, s1_neg, s1_zero, s1_flags, s1_emax}),
         .q({s2_mag, s2_exp, s2_neg, s2_zero, s2_flags, s2_emax}));
 
@@ -173,10 +171,10 @@ module tc_fda #(
     // ---- cut C3 ----
     logic             s3_v;
     logic [NT*SW-1:0] s3_al;
-    logic [3:0]       s3_flags;
+    logic [2:0]       s3_flags;
     logic [EW-1:0]    s3_emax;
     tc_pipe #(.W(1), .EN(CUTS[2]), .RST(1)) c3_v (.clk, .rst_n, .d(s2_v), .q(s3_v));
-    tc_pipe #(.W(NT*SW + 4 + EW), .EN(CUTS[2])) c3_d (.clk, .rst_n,
+    tc_pipe #(.W(NT*SW + 3 + EW), .EN(CUTS[2])) c3_d (.clk, .rst_n,
         .d({s2_al, s2_flags, s2_emax}), .q({s3_al, s3_flags, s3_emax}));
 
     // ------------------------------------------------------------------
@@ -188,10 +186,10 @@ module tc_fda #(
     // ---- cut C4 ----
     logic          s4_v;
     logic [SW-1:0] s4_cs_s, s4_cs_c;
-    logic [3:0]    s4_flags;
+    logic [2:0]    s4_flags;
     logic [EW-1:0] s4_emax;
     tc_pipe #(.W(1), .EN(CUTS[3]), .RST(1)) c4_v (.clk, .rst_n, .d(s3_v), .q(s4_v));
-    tc_pipe #(.W(2*SW + 4 + EW), .EN(CUTS[3])) c4_d (.clk, .rst_n,
+    tc_pipe #(.W(2*SW + 3 + EW), .EN(CUTS[3])) c4_d (.clk, .rst_n,
         .d({s3_cs_s, s3_cs_c, s3_flags, s3_emax}), .q({s4_cs_s, s4_cs_c, s4_flags, s4_emax}));
 
     // ------------------------------------------------------------------
@@ -203,10 +201,10 @@ module tc_fda #(
     // ---- cut C5 ----
     logic          s5_v;
     logic [SW-1:0] s5_sum;
-    logic [3:0]    s5_flags;
+    logic [2:0]    s5_flags;
     logic [EW-1:0] s5_emax;
     tc_pipe #(.W(1), .EN(CUTS[4]), .RST(1)) c5_v (.clk, .rst_n, .d(s4_v), .q(s5_v));
-    tc_pipe #(.W(SW + 4 + EW), .EN(CUTS[4])) c5_d (.clk, .rst_n,
+    tc_pipe #(.W(SW + 3 + EW), .EN(CUTS[4])) c5_d (.clk, .rst_n,
         .d({s4_sum, s4_flags, s4_emax}), .q({s5_sum, s5_flags, s5_emax}));
 
     // ------------------------------------------------------------------
@@ -230,14 +228,14 @@ module tc_fda #(
     tc_lzc #(.W(MW)) u_lzc (.x(s5_mag), .cnt(s5_lz));
 
     always_comb begin
-        logic          f_nan, f_pinf, f_ninf, f_zneg;
+        logic          f_nan, f_pinf, f_ninf;
         logic [EW+1:0] be;                  // biased exponent of the leading one (two's complement)
         logic [EW+1:0] rsh;
         logic [23:0]   sig24;
         /* verilator lint_off UNUSEDSIGNAL */  // sub[23] is always 0 (shift >= 1)
         logic [23:0]   sub;
         /* verilator lint_on UNUSEDSIGNAL */
-        {f_nan, f_pinf, f_ninf, f_zneg} = s5_flags;
+        {f_nan, f_pinf, f_ninf} = s5_flags;
         sub     = '0;
 
         s5_norm = s5_mag << s5_lz;          // leading one at bit MW-1
@@ -248,14 +246,15 @@ module tc_fda #(
         rsh     = (EW+2)'(1) - be;          // subnormal shift, used only when be <= 0
 
         if (s5_mag == '0) begin
-            s5_d = {f_zneg, 31'd0};
+            s5_d = 32'd0;                                        // a zero result is always +0
         end else if (!be[EW+1] && (be > (EW+2)'(254))) begin
             s5_d = {s5_neg, 8'hFF, 23'd0};                       // overflow -> inf
         end else if (!be[EW+1] && (be != '0)) begin
             s5_d = {s5_neg, be[7:0], sig24[22:0]};               // normal, truncated
         end else begin
-            sub  = (rsh >= (EW+2)'(24)) ? 24'd0 : (sig24 >> rsh);
-            s5_d = {s5_neg, 8'h00, sub[22:0]};                   // subnormal, truncated
+            // subnormal, truncated; below 2^-149 the result is +0 for either sign
+            sub  = sig24 >> rsh;
+            s5_d = (rsh >= (EW+2)'(24)) ? 32'd0 : {s5_neg, 8'h00, sub[22:0]};
         end
 
         if (f_nan || (f_pinf && f_ninf)) s5_d = 32'h7FFF_FFFF;

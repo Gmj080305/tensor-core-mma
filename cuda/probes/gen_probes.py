@@ -231,12 +231,16 @@ def targeted(bld, fmt):
 
 
 def random_tiles(bld, fmt, rng, n_tiles):
+    # At the top exponent a draw can round past the largest finite value, which
+    # struct.pack rejects. Limits: max FP16, and max FP32 (packed on the way to BF16).
+    limit = 65504.0 if fmt == "fp16" else 3.4028234663852886e38
+
     def rnd(lo, hi, p_sub=0.0):
         s = -1.0 if rng.random() < 0.5 else 1.0
         if rng.random() < p_sub:
             m = rng.randint(1, 1023 if fmt == "fp16" else 127)
             return s * m * p2(-24 if fmt == "fp16" else -133)
-        return s * (1.0 + rng.random()) * p2(rng.randint(lo, hi))
+        return s * min((1.0 + rng.random()) * p2(rng.randint(lo, hi)), limit)
 
     emin, emax = (-14, 15) if fmt == "fp16" else (-126, 127)
     for name, gen in (
@@ -272,6 +276,31 @@ def random_tiles(bld, fmt, rng, n_tiles):
     bld.end()
 
 
+def extra(bld, fmt):
+    """Families appended by --extra. They stay out of the default set so that
+    its files keep matching GPU dumps recorded from it."""
+    if fmt == "fp16":
+        # The largest FP32 value plus the largest products: the exact sum stays
+        # below 2^128, so only per-term rounding away from zero (trunc=floor)
+        # can push it over.
+        fmax = 3.4028234663852886e38
+        bld.begin("overflow_limit")
+        for s in (1.0, -1.0):
+            for a in (65504.0, p2(-14)):
+                bld.test([(k, a, s * a) for k in range(T)], c=s * fmax)
+                bld.test([(k, a, -s * a) for k in range(T)], c=s * fmax)
+        bld.end()
+        return
+    bld.begin("zero_sign")  # negative sums truncated to zero (below 2^-149) in the last block
+    for n in range(-155, -147):
+        a, b = split_pow2(n, fmt)
+        bld.test([(8, -a, b)])
+        bld.test([(8, -a, b)], c="-0")
+        bld.test([(8, -a, b), (9, -a, b)])
+        bld.test([(8, -a, b), (9, a, 0.5 * b)])
+    bld.end()
+
+
 def write(bld, fmt, out_dir):
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, fmt + ".bin")
@@ -296,12 +325,15 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--random-tiles", type=int, default=200, help="tiles per random family")
     ap.add_argument("--formats", default="fp16,bf16")
+    ap.add_argument("--extra", action="store_true", help="append the overflow_limit / zero_sign families")
     args = ap.parse_args()
     for fmt in args.formats.split(","):
         rng = random.Random(args.seed)
         bld = Builder(fmt)
         targeted(bld, fmt)
         random_tiles(bld, fmt, rng, args.random_tiles)
+        if args.extra:
+            extra(bld, fmt)
         path, fam = write(bld, fmt, args.out)
         print("%s: %d tiles in %d families -> %s, %s" % (fmt, len(bld.tiles), len(bld.families), path, fam))
 

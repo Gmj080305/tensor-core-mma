@@ -4,7 +4,9 @@
 
 `make synth` runs `syn/yosys/sweep.py`: generic synthesis of one FDA lane per
 configuration. The table below is from the run that produced this
-repository (Yosys 0.33). "Transistors" is Yosys's `stat -tech cmos` estimate,
+repository (Yosys 0.33, before the RTL edit that makes every zero result `+0`).
+Yosys releases differ too much to mix in one table; `results.md` names the version
+that produced it. "Transistors" is Yosys's `stat -tech cmos` estimate,
 a relative area proxy. "Depth" is the longest register-to-register path in
 generic gate levels (`ltp -noff`), a proxy for clock period. Neither is a PDK
 result.
@@ -34,7 +36,8 @@ What these numbers say:
 ### On GitHub Actions (no local install)
 
 `.github/workflows/pnr.yml` runs the full RTL-to-GDS flow inside the official
-`openroad/orfs` Docker image, with one runner per configuration:
+`openroad/orfs` Docker image (pinned to the ORFS version of the local build below;
+the image digest is recorded in the run summary), with one runner per configuration:
 
 * stages 3, 4, 5, 6
 * FP16-only at 5 stages
@@ -48,7 +51,8 @@ hand, open Actions -> **pnr** -> Run workflow, then choose the PDK
 * Each job uploads its ORFS reports, logs and the final GDS (`6_final.gds`) as an artifact. Open the GDS in KLayout to see the layout.
 * Public repositories get free Linux runners. Expect roughly 15-60 minutes per configuration; the six run in parallel.
 
-If a job fails, download its artifact. `orfs_work/logs/<pdk>/tc_fda/<variant>/`
+If a job fails, the summary says so and that configuration has no row in the table.
+Download its artifact: `orfs_work/logs/<pdk>/tc_fda/<variant>/`
 holds the log of the step that failed (synthesis `1_*`, floorplan `2_*`, and so on).
 
 ### Locally
@@ -67,6 +71,9 @@ TC_CLK_PERIOD=800 ORFS=~/OpenROAD-flow-scripts bash syn/orfs/sweep.sh asap7 5
 TC_BF16=0 ORFS=~/OpenROAD-flow-scripts bash syn/orfs/sweep.sh asap7 3     # FP16-only baseline
 ```
 
+The SDC files set no clock uncertainty, so slack and `f_max` include no margin
+for clock jitter.
+
 Achievable period = constraint period - worst setup slack, so report
 `f_max = 1 / (period - WNS)` and the std-cell area per configuration.
 
@@ -82,11 +89,15 @@ different periods do not overwrite each other. GT2N needs
 Remaining experiments:
 
 1. F = 24 vs 28: the area cost of a more precise window.
-2. Multi-corner: ASAP7 ships several corners. Close timing at the slow corner and report all of them.
+2. Multi-corner: ASAP7 ships several corners, and the runs so far used only the ORFS default (fast) one. Close timing at the slow corner and report all of them.
+3. ASAP7 with 6 stages at 950 ps and below: only 1000 ps was run, which 5 stages also meets.
+4. A clock-uncertainty allowance in the SDC.
 
 ## 3. Place-and-route results (measured)
 
-Local ORFS build (2026-11-16); it reproduces the CI ASAP7 numbers exactly.
+Local ORFS build (26Q4-433-g7a57dddc8, 2026-11-16); it reproduces the CI ASAP7 numbers exactly.
+The runs predate the RTL edit that makes every zero result `+0` and have not been
+repeated. No clock uncertainty is applied.
 Tables: [results/pnr_asap7.md](../results/pnr_asap7.md),
 [results/pnr_gt2n.md](../results/pnr_gt2n.md), comparison and caveats:
 [results/pnr_comparison.md](../results/pnr_comparison.md).

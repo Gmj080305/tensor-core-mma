@@ -189,11 +189,8 @@ uint32_t fda(const FdaConfig& cfg, InFmt fmt, const uint16_t* a, const uint16_t*
         if (!have || et > E) { E = et; have = true; }
     }
 
-    bool all_zero_negative = true;
-    for (const Term& t : terms) {
-        if (!(t.zero && t.neg)) { all_zero_negative = false; break; }
-    }
-    if (!have) return all_zero_negative ? 0x80000000u : 0u;
+    // A zero result is always +0 (measured on the GPU; spec, section 6).
+    if (!have) return 0u;
 
     i128 S = 0;
     for (const Term& t : terms) {
@@ -217,10 +214,11 @@ uint32_t fda(const FdaConfig& cfg, InFmt fmt, const uint16_t* a, const uint16_t*
         S += v;
     }
 
-    if (S == 0) return all_zero_negative ? 0x80000000u : 0u;
+    if (S == 0) return 0u;
     const bool neg = S < 0;
     const u128 mag = static_cast<u128>(neg ? -S : S);
-    return round_to_fp32(neg, mag, E - F, cfg.round, cfg.overflow_to_inf);
+    const uint32_t d = round_to_fp32(neg, mag, E - F, cfg.round, cfg.overflow_to_inf);
+    return d == 0x80000000u ? 0u : d;  // negative underflow to zero
 }
 
 uint32_t dot_chain(const FdaConfig& cfg, InFmt fmt, const uint16_t* a, const uint16_t* b,

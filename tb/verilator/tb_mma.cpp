@@ -1,7 +1,7 @@
 // Verilator testbench for the MMA block (rtl/tc_mma_core.sv).
-//  Phase 1: back-to-back random M x N x K operations; every lane is compared
+//  Phase 1: random M x N x K operations with random valid gaps; every lane is compared
 //           with the golden model (checks operand wiring and the shared
-//           pipeline schedule).
+//           pipeline schedule), and latency is checked against NUM_STAGES.
 //  Phase 2: 16-deep reductions. A 16x16x16-style dot product is computed as
 //           16/K chained issues with D fed back as C, and compared with the
 //           model's dot_chain (the same chaining the GPU uses).
@@ -59,7 +59,9 @@ public:
     void tick() {
         top_->clk = 0; top_->eval();
         top_->clk = 1; top_->eval();
+        ++cycle_;
     }
+    uint64_t cycle() const { return cycle_; }
     Op random_op(int k_depth) {
         Op op;
         op.fmt = (gen_.next() & 1) ? InFmt::BF16 : InFmt::FP16;
@@ -115,7 +117,22 @@ private:
     std::unique_ptr<VerilatedContext> ctx_;
     std::unique_ptr<Vtc_mma_core> top_;
     VecGen gen_;
+    uint64_t cycle_ = 0;
 };
+
+struct Pending {
+    uint64_t issue_cycle;
+    std::vector<uint32_t> expect;
+};
+
+static void check_latency(const char* phase, uint64_t idx, uint64_t lat, uint64_t& errors) {
+    if (lat == TB_STAGES) return;
+    if (errors < 10)
+        std::printf("ERROR: %s op %llu: latency %llu, expected %d\n", phase,
+                    static_cast<unsigned long long>(idx), static_cast<unsigned long long>(lat),
+                    TB_STAGES);
+    ++errors;
+}
 
 static int compare(const char* phase, uint64_t idx, const std::vector<uint32_t>& got,
                    const std::vector<uint32_t>& exp, uint64_t& errors) {
@@ -141,31 +158,46 @@ int main(int argc, char** argv) {
     Coverage cov;
     uint64_t errors = 0;
 
-    // Phase 1: streaming, one op per cycle.
-    std::deque<std::pair<uint64_t, std::vector<uint32_t>>> q;
+    // Phase 1: streaming, an op in about 85% of the cycles. The gaps let the
+    // pipeline run empty, so an out_valid without an operation is seen.
+    std::deque<Pending> q;
+    const uint64_t start = tb.cycle();
     uint64_t issued = 0, done = 0;
     while (done < n_ops) {
-        if (issued < n_ops) {
+        if (issued < n_ops && (tb.gen().next() % 100) < 85) {
             Op op = tb.random_op(TB_K);
             tb.drive(op, TB_K, 0, op.C);
-            q.emplace_back(issued, tb.expect(cfg, op, TB_K));
+            q.push_back({tb.cycle(), tb.expect(cfg, op, TB_K)});
             ++issued;
         } else {
             tb.top()->in_valid = 0;
         }
         tb.tick();
         if (tb.top()->out_valid) {
-            auto e = q.front();
+            if (q.empty()) {
+                std::printf("ERROR: out_valid with nothing in flight at cycle %llu\n",
+                            static_cast<unsigned long long>(tb.cycle()));
+                return 1;
+            }
+            const Pending e = q.front();
             q.pop_front();
             auto got = tb.read_d();
-            compare("stream", e.first, got, e.second, errors);
+            check_latency("stream", done, tb.cycle() - e.issue_cycle, errors);
+            compare("stream", done, got, e.expect, errors);
             for (uint32_t d : got) cov.hit(std::string("out.") + out_class(d));
             ++done;
         }
+        if (tb.cycle() - start > 2 * n_ops + 1000) {
+            std::printf("ERROR: timeout, %llu of %llu results arrived\n",
+                        static_cast<unsigned long long>(done), static_cast<unsigned long long>(n_ops));
+            return 1;
+        }
     }
     tb.top()->in_valid = 0;
-    for (int i = 0; i < TB_STAGES + 2; ++i) tb.tick();
-    if (tb.top()->out_valid) { std::printf("ERROR: spurious out_valid after drain\n"); ++errors; }
+    for (int i = 0; i < TB_STAGES + 2; ++i) {
+        tb.tick();
+        if (tb.top()->out_valid) { std::printf("ERROR: spurious out_valid after drain\n"); ++errors; }
+    }
 
     // Phase 2: 16-deep chained reductions (D fed back as C).
     const int depth = 16;
@@ -174,11 +206,13 @@ int main(int argc, char** argv) {
         std::vector<uint32_t> acc = op.C;
         for (int k0 = 0; k0 < depth; k0 += TB_K) {
             tb.drive(op, depth, k0, acc);
+            const uint64_t issue_cycle = tb.cycle();
             tb.tick();
             tb.top()->in_valid = 0;
             int wait = 0;
             while (!tb.top()->out_valid && wait++ < 2 * TB_STAGES + 4) tb.tick();
             if (!tb.top()->out_valid) { std::printf("ERROR: chain result never arrived\n"); return 1; }
+            check_latency("chain16", t, tb.cycle() - issue_cycle, errors);
             acc = tb.read_d();
         }
         compare("chain16", t, acc, tb.expect(cfg, op, depth), errors);

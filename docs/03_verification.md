@@ -20,7 +20,7 @@ GPU tensor cores --(probes, tcmma fit)--> C++ model --(Verilator, bit-exact)--> 
 | Result independent of product order inside a block (20k vectors, all classes) | exact fixed-point sum |
 | Hand-derived results for every probe family (alignment bits, block size, truncation mode, final rounding, zero in E, product-MSB reference, subnormal reference) | each parameter changes exactly the bits the spec says |
 | Non-monotonic example: c = 2-2^-23 gives 2+2^-22, c = 2 gives 2 | reproduces the Mikaitis (2024) effect |
-| Specials: inf*0, inf-inf, NaN, -0 rules, x-x = +0; overflow; FP32 subnormal outputs | special-value table |
+| Specials: inf*0, inf-inf, NaN, every zero result is +0; overflow; FP32 subnormal outputs | special-value table |
 
 The run also reports how often the tensor-core result differs from an IEEE
 FP32 FMA chain on random FP16 dot products (57% in the default run). That
@@ -39,8 +39,8 @@ model tests use:
 | normal | typical values, small exponent spread |
 | wide | full exponent range, large alignment shifts |
 | cancel | mirrored products cancel exactly, small residues |
-| subnormal | subnormal inputs; FP32 subnormal outputs; exactly-zero products passing a subnormal c |
-| special | zeros of both signs, infinities, NaNs, the -0 rule |
+| subnormal | subnormal inputs; FP32 subnormal outputs; exactly-zero products passing a subnormal c; BF16 sums too small for FP32 |
+| special | zeros of both signs, infinities, NaNs, the zero-sign rule |
 | overflow | sums at or above 2^128 |
 | rawbits | uniformly random bit patterns |
 | boundary | small terms placed F-3 .. F+3 bits below the largest one (window edge) |
@@ -49,7 +49,8 @@ Required coverage bins: every output class (normal, subnormal, zero, inf,
 NaN) and the main input class/format pairs. A hole fails the test.
 
 **Block testbench (`tb_mma.cpp`).**
-* Streaming random operations, every lane compared.
+* Streaming random operations with random valid gaps (85% issue rate), every lane compared.
+* Latency checked against `NUM_STAGES` in both phases; an output with nothing in flight, or results that stop arriving, fail the test.
 * 16-deep chained reductions with D fed back as C, compared with the model's `dot_chain`.
 
 **Regression matrix (`make sim`).** Results from the run that produced this repository:
@@ -80,9 +81,12 @@ match the model.
 ## 4. Probe and fit self-test (`make selftest`)
 
 Without a GPU this proves the characterisation method works. The model with
-a planted non-default configuration acts as a fake GPU, and `tcmma fit` must
-rank exactly that configuration first with 0 mismatches. It currently passes
-for five planted configurations covering every parameter. Writing this test
+a planted configuration acts as a fake GPU, and that configuration must be the
+only one of the 432 in the fit grid with 0 mismatches. The one setting that can
+stay ambiguous is `overflow_to_inf`, and the test names the cases: FP16 inputs
+(they cannot overflow FP32, doc 01 section 7) and `round=rne` (always rounds to
+infinity). It passes for seven planted configurations covering every parameter
+in the grid. It also runs the probe generator with several seeds. Writing this test
 exposed a weak probe family (`zero_in_emax` could not see a 26-bit window in
 BF16), which was then fixed.
 

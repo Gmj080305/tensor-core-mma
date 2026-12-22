@@ -43,7 +43,7 @@ flowchart LR
 | Reduction | `tc_csa_tree`: recursive 3:2 compressor tree, 9 operands to 2 | 32 |
 | Carry-propagate add | one adder | 32 |
 | Normalise | absolute value, `tc_lzc`, left shift, take 24 bits (truncation = RZ) | |
-| Pack | normal / subnormal / overflow-to-inf, then NaN, inf and -0 overrides | 32 |
+| Pack | normal / subnormal / overflow-to-inf, then NaN and inf overrides; a zero result is always `+0` | 32 |
 
 `SW` holds the worst-case sum: 9 terms below `2^26` need 30 bits plus sign.
 The extra margin bit is deliberate.

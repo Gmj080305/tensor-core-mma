@@ -44,6 +44,34 @@ def rtl_files():
         return [os.path.join(RTL_DIR, l.strip()) for l in f if l.strip()]
 
 
+def parse_stat(stat):
+    """(cells, transistors, flops) from `stat -tech cmos` output.
+
+    Yosys 0.33 prints "Number of cells: 14781" and "$_DFF_P_ 378". Newer
+    releases (seen with 0.68) print the count first: "14781 cells", "378 $_DFF_P_",
+    and also count $scopeinfo, which is bookkeeping and not a gate.
+    """
+    m = re.search(r"Number of cells:\s+(\d+)", stat)
+    if m:
+        cells = int(m.group(1))
+        by_type = {t: int(n) for t, n in re.findall(r"^\s+(\$\S+)\s+(\d+)", stat, re.M)}
+    else:
+        m = re.search(r"^\s*(\d+)\s+cells\s*$", stat, re.M)
+        if not m:
+            sys.exit("sweep.py: no cell count in this Yosys `stat` output:\n" + stat)
+        cells = int(m.group(1))
+        by_type = {t: int(n) for n, t in re.findall(r"^\s+(\d+)\s+(\$\S+)", stat, re.M)}
+    cells -= by_type.get("$scopeinfo", 0)
+    trans = re.search(r"Estimated number of transistors:\s+(\d+)", stat)
+    flops = sum(n for t, n in by_type.items() if "DFF" in t)
+    return cells, int(trans.group(1)) if trans else -1, flops
+
+
+def yosys_version():
+    out = subprocess.run(["yosys", "-V"], check=True, capture_output=True, text=True).stdout
+    return " ".join(out.split()[:2])
+
+
 def run(k, f, s, shared, bf16):
     script = (
         "read_verilog -sv {files}; "
@@ -59,11 +87,9 @@ def run(k, f, s, shared, bf16):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     stat = open(stat_p).read()
     ltp = open(ltp_p).read()
-    cells = int(re.search(r"Number of cells:\s+(\d+)", stat).group(1))
-    trans = re.search(r"Estimated number of transistors:\s+(\d+)", stat)
-    flops = sum(int(n) for n in re.findall(r"\$_\w*DFF\w*\s+(\d+)", stat))
+    cells, trans, flops = parse_stat(stat)
     depth = int(re.search(r"length=(\d+)", ltp).group(1))
-    return cells, int(trans.group(1)) if trans else -1, flops, depth
+    return cells, trans, flops, depth
 
 
 def main():
@@ -81,7 +107,7 @@ def main():
               % (label, cells, trans, flops, depth, time.time() - t0), flush=True)
     with open(a.out, "w") as o:
         o.write("# Yosys generic synthesis sweep (one FDA lane)\n\n")
-        o.write("Relative numbers from `synth` + `stat -tech cmos` + `ltp -noff` (Yosys, no PDK).\n")
+        o.write("Relative numbers from `synth` + `stat -tech cmos` + `ltp -noff` (%s, no PDK).\n" % yosys_version())
         o.write("Depth = longest register-to-register path in generic gate levels.\n\n")
         o.write("| configuration | K | F | stages | shared mul | BF16 | cells | est. transistors | flops | depth |\n")
         o.write("|---|---|---|---|---|---|---|---|---|---|\n")

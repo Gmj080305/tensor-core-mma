@@ -78,8 +78,10 @@ regress:
 	$(MAKE) --no-print-directory mma M=4 N=2 K=8 STAGES=3 OPS=20000; \
 	$(MAKE) --no-print-directory mma M=4 N=4 K=4 STAGES=4 OPS=20000; \
 	if command -v $(YOSYS) >/dev/null; then $(MAKE) --no-print-directory gl K=8 F=24 STAGES=3 OPS=100000; \
-	else echo "yosys not found: gate-level run skipped"; fi; \
-	echo "REGRESSION PASSED"
+	  echo "REGRESSION PASSED (RTL and gate-level)"; \
+	else \
+	  echo "WARNING: '$(YOSYS)' not found, gate-level simulation SKIPPED (set YOSYS=/path/to/yosys)"; \
+	  echo "REGRESSION PASSED FOR RTL ONLY, GATE-LEVEL SKIPPED"; fi
 
 clean:
 	rm -rf obj_*

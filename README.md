@@ -42,7 +42,7 @@ RTX 3050 measurements in this repository confirm the 8-product block.
 ```bash
 sudo apt-get install -y verilator yosys cmake g++ python3   # Ubuntu 24.04
 make test       # model unit tests
-make sim        # Verilator regression (all configs) + gate-level sim
+make sim        # Verilator regression (all configs) + gate-level sim (skipped, with a warning, without yosys)
 make selftest   # probe + fit pipeline self-test
 make synth      # Yosys sweep -> syn/yosys/results.md
 
@@ -74,23 +74,25 @@ results/    GPU characterisation summary, place-and-route tables and node compar
 
 | Result | Value | Source |
 |---|---|---|
-| Model vs RTX 3050 tensor cores (FP16 + BF16) | 422,910 / 422,912 elements bit-exact; only the sign of an all-(-0) sum differs | `make gpu` |
+| Model vs RTX 3050 tensor cores (FP16 + BF16) | 423,680 / 423,680 elements bit-exact | `make gpu` |
 | RTL vs model, all configurations | 0 mismatches | `make sim` |
-| 5-stage lane, fastest closing clock | ASAP7 1.05 GHz (950 ps), GT2N 1.90 GHz (525 ps) | OpenROAD |
+| 5-stage lane, fastest closing clock (no clock uncertainty) | ASAP7 1.05 GHz (950 ps), GT2N 1.90 GHz (525 ps) | OpenROAD |
 | 5-stage lane, logic area | ASAP7 1,573 um^2, GT2N 663 um^2 (2.37x smaller) | OpenROAD |
 | 5-stage lane, energy per cycle (default activity) | ASAP7 6.8 pJ, GT2N 2.5 pJ | OpenROAD |
-| BF16 support, shared 11x11 multiplier | +12.5% area after place and route (generic Yosys estimate: +4.5%) | OpenROAD, GT2N |
+| BF16 support, shared 11x11 multiplier | +12.5% area after place and route (generic Yosys 0.33 estimate: +4.5%) | OpenROAD, GT2N |
 | BF16 support, separate 8x8 multiplier | +19.6% area, misses 525 ps by 37 ps | OpenROAD, GT2N |
-| Logic depth, 1 -> 5 pipeline stages | 183 -> 64 levels (+11% area) | Yosys sweep |
-| Alignment window 24 -> 28 bits | +5.3% area | Yosys sweep |
+| Logic depth, 1 -> 5 pipeline stages | 183 -> 64 levels (+11% area) | Yosys 0.33 sweep |
+| Alignment window 24 -> 28 bits | +5.3% area | Yosys 0.33 sweep |
 
 ## Physical design
 
 One FDA lane (K = 8, 5 stages, BF16 with the shared multiplier), placed and
 routed with OpenROAD-flow-scripts in ASAP7 (7 nm, RVT) and GT2N (2 nm
 nanosheet with backside power delivery, SVT). Both are predictive academic
-PDKs, and GT2N ships only the typical corner, so every number is at tt. Full
-tables and caveats: [results/pnr_comparison.md](results/pnr_comparison.md).
+PDKs. GT2N ships only the typical corner; the ASAP7 runs used the flow's
+default libraries, which are the fast corner (FF, 0.77 V, 0 C), so the
+speed comparison favours ASAP7. Full tables and caveats:
+[results/pnr_comparison.md](results/pnr_comparison.md).
 
 | | ASAP7 @ 950 ps | GT2N @ 525 ps |
 |---|---|---|
@@ -99,6 +101,11 @@ tables and caveats: [results/pnr_comparison.md](results/pnr_comparison.md).
 | Logic area | 1,573 um^2 | 663 um^2 |
 | Total power (default activity) | 7.17 mW | 4.77 mW |
 | Flip-flops | 1,055 | 1,055 |
+
+The SDC sets no clock uncertainty, so these periods leave nothing for jitter.
+GT2N closes 525 ps with 0.3 ps to spare: any allowance would make it miss.
+The runs also predate a small RTL edit (zero results are now always `+0`,
+which removed one pipelined flag bit) and have not been repeated.
 
 The images are the flow's own renders of the final layouts. Each is scaled to
 fit, so the two columns are not at the same scale.
@@ -133,8 +140,9 @@ close to full.
 
 What the runs show:
 
-* **5 stages is the design point.** On ASAP7 a 6th stage gains nothing and
-  costs 2% area; on GT2N it gains about 15 ps.
+* **5 stages is the design point.** On GT2N a 6th stage gains about 15 ps. On
+  ASAP7 it was only run at 1000 ps, which 5 stages already meets; there it
+  costs 2% area. Whether it would close a faster clock was not tested.
 * **The critical path at 525 ps is the final normalise-and-pack stage**, not
   the multiplier.
 * **Timing that cannot close costs area:** the 4-stage ASAP7 lane is larger

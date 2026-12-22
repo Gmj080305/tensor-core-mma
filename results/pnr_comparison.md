@@ -2,11 +2,17 @@
 
 Local OpenROAD-flow-scripts build (2026-11-16), same RTL and SDC for both
 nodes. Full per-run tables: [pnr_asap7.md](pnr_asap7.md), [pnr_gt2n.md](pnr_gt2n.md).
+Tool versions, from the run logs and the checkout: ORFS 26Q4-433-g7a57dddc8,
+OpenROAD 26Q4-1798-g6932b6296c, Yosys 0.68 (git a5af9d690).
+
+These runs predate an RTL edit that makes every zero result `+0`. It removes one
+flag bit from the pipeline registers and changes the normalise-and-pack stage,
+which holds the critical GT2N path. Nothing below has been re-measured since.
 
 | | ASAP7 (7 nm, RVT) | GT2N (2 nm nanosheet, SVT) | GT2N vs ASAP7 |
 |---|---|---|---|
 | Fastest closing period | 950 ps (fails at 925 ps) | 525 ps (fails at 517 ps) | |
-| Clock | 1.05 GHz | 1.90 GHz | 1.81x faster |
+| Clock (no clock uncertainty, see caveats) | 1.05 GHz | 1.90 GHz | 1.81x faster |
 | Logic area | 1,573 um^2 | 663 um^2 | 2.37x smaller |
 | Total power at that clock | 7.17 mW | 4.77 mW | |
 | Energy per cycle | 6.8 pJ | 2.5 pJ | 2.7x lower |
@@ -28,8 +34,11 @@ Achievable period = target period - worst setup slack. For runs that miss the
 target this is an estimate; only the fastest closing periods above are measured
 closure points.
 
-* 5 stages is the design point on both nodes. A 6th stage buys nothing on ASAP7
-  and about 15 ps on GT2N, where wire delay is a larger share of each stage.
+* 5 stages is the design point used on both nodes. On GT2N a 6th stage buys
+  about 15 ps.
+* On ASAP7 the 6-stage lane was only run at 1000 ps, where 5 and 6 stages both
+  meet timing (+12.2 and +12.6 ps). That target is too easy to show what the 6th
+  stage could gain: only 5 stages was tried at 950, 925 and 900 ps.
 * The 4-stage ASAP7 lane is larger than the 5-stage one: when timing cannot
   close, the resizer keeps upsizing and buffering the critical paths.
 
@@ -57,7 +66,12 @@ closure points.
 ## Caveats
 
 * Both PDKs are predictive academic kits, not foundry processes. GT2N ships the
-  typical corner only (tt, 0.7 V, 25 C), so all numbers are tt for both nodes.
+  typical corner only (tt, 0.7 V, 25 C). The ASAP7 runs used the ORFS default
+  libraries, which are the fast corner (FF, 0.77 V, 0 C). The corners do not
+  match, which flatters ASAP7's speed.
+* The SDC sets no clock uncertainty, so the closing periods include no margin for
+  jitter. GT2N's 525 ps closes with +0.3 ps of setup and hold slack, so any
+  allowance would make it miss; ASAP7's 950 ps has 8.4 ps.
 * Power uses default switching activity (no simulation VCD); compare the ratio,
   not the absolute milliwatts.
 * Hold margins on GT2N are sub-picosecond, and two runs fail hold (3 stages at

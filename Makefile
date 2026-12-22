@@ -6,7 +6,8 @@ OPS ?= 200000
 help:
 	@echo "make model     build the C++ golden model (model/build/tcmma, test_model)"
 	@echo "make test      model unit tests"
-	@echo "make sim       Verilator regression: all pipeline depths and shapes + gate-level (OPS=$(OPS))"
+	@echo "make sim       Verilator regression: all pipeline depths and shapes + gate-level (OPS=$(OPS));"
+	@echo "               the gate-level part needs yosys (YOSYS=/path/to/yosys if not on PATH)"
 	@echo "make gl        gate-level simulation of the Yosys netlist only"
 	@echo "make lint      Verilator lint of the RTL"
 	@echo "make synth     Yosys generic-synthesis sweep -> syn/yosys/results.md"
@@ -53,6 +54,7 @@ gpu:
 bench: cuda
 	./cuda/build/gemm_bench
 
+# results/ is kept: it holds tracked tables and raw GPU dumps that need the GPU.
 clean:
-	rm -rf model/build cuda/build results
+	rm -rf model/build cuda/build
 	$(MAKE) -C tb/verilator clean

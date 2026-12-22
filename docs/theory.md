@@ -141,9 +141,9 @@ probes in section 7 measure this, and the RTX 3050 uses 8.
 
 IEEE says `(-0) + (-0) = -0`. A fixed-point two's-complement adder has only one
 zero, so a sum that is exactly zero comes out as `+0` unless extra logic tracks
-the sign. The RTX 3050 returns `+0` even when every term is `-0`; the model and
-RTL in this project follow IEEE and return `-0`. It is the only measured
-difference (doc 04).
+the sign. The RTX 3050 returns `+0` even when every term is `-0`, and also when a
+negative sum is too small for FP32 and truncates to zero. The model and RTL in
+this project do the same: a zero result is always `+0`.
 
 ## 4. From one lane to a matrix
 
@@ -205,8 +205,8 @@ All of the above in one clock cycle is a long path. Registers placed between
 the steps (`NUM_STAGES` = 1 to 6, cut points C1-C5 in `tc_fda.sv`) split it so
 the clock can run faster, at the cost of more flip-flops and more cycles of
 latency. Each added stage only helps until the slowest remaining step limits
-the clock. The place-and-route runs show this directly: on ASAP7 the 6th stage
-gains nothing over the 5th.
+the clock. The generic synthesis sweep shows this directly: the longest path is
+64 gate levels with 5 stages and still 64 with 6.
 
 ## 6. Verifying the RTL
 
@@ -251,8 +251,10 @@ against the GPU output and ranks them by mismatches. The self-test
 (`make selftest`) shows the method works: with the model itself standing in
 for the GPU under a planted configuration, the fit recovers it.
 
-Result on the RTX 3050: the literature hypothesis ranks first with 1 mismatch
-out of about 211,000 elements per format, the signed-zero case above.
+Result on the RTX 3050: the literature hypothesis matches all of the roughly
+211,000 elements per format. In FP16 it shares first place with its twin that
+saturates on overflow, because FP16 products are too small to push an FP32 sum
+past `2^128`; BF16 settles that setting.
 
 ## 8. Physical design
 
@@ -289,8 +291,11 @@ takes, and whether it can be built at all.
   until it fails.
 * **Corners.** Delay depends on process, voltage and temperature. Sign-off
   normally checks setup at the slow corner and hold at the fast one. GT2N ships
-  only the typical corner, so all numbers here are typical, and the GT2N hold
-  margins are under a picosecond.
+  only the typical corner, and its hold margins are under a picosecond. The ASAP7
+  runs used the flow's default libraries, which are the fast corner.
+* **Clock uncertainty.** A sign-off constraint file reserves part of the period
+  for clock jitter. The SDC here reserves nothing, so the reported periods are
+  optimistic.
 
 ### Area
 

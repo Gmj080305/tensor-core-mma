@@ -7,6 +7,7 @@ set clk_period [expr {[info exists ::env(TC_CLK_PERIOD)] ? $::env(TC_CLK_PERIOD)
 set io_frac   0.2
 
 create_clock -name $clk_name -period $clk_period [get_ports $clk_port]
+# No set_clock_uncertainty: slack from this file has no margin for clock jitter.
 
 set non_clock_inputs [lsearch -inline -all -not -exact [all_inputs] [get_ports $clk_port]]
 set_input_delay  [expr {$clk_period * $io_frac}] -clock $clk_name $non_clock_inputs

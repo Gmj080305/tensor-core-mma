@@ -1,6 +1,6 @@
 # Yosys generic synthesis sweep (one FDA lane)
 
-Relative numbers from `synth` + `stat -tech cmos` + `ltp -noff` (Yosys, no PDK).
+Relative numbers from `synth` + `stat -tech cmos` + `ltp -noff` (Yosys 0.33, no PDK).
 Depth = longest register-to-register path in generic gate levels.
 
 | configuration | K | F | stages | shared mul | BF16 | cells | est. transistors | flops | depth |

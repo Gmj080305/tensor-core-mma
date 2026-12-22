@@ -102,6 +102,10 @@ FdaVector VecGen::make(GenClass g, InFmt fmt, int k, int align_frac) {
                 // exponent and truncate a tiny c away; see the spec, section 4.)
                 for (int i = 0; i < k; ++i) v.a[i] = (rng_() & 1) ? 0x8000 : 0;
                 v.c = static_cast<uint32_t>(rng_()) & 0x807FFFFFu;
+            } else if (fmt == InFmt::BF16 && rng_() % 4 == 0) {
+                // Sums of either sign around and below 2^-149: many truncate to zero.
+                for (int i = 0; i < k; ++i) { v.a[i] = rand_in(fmt, -80, -76); v.b[i] = rand_in(fmt, -80, -74); }
+                v.c = (rng_() & 1) ? 0x80000000u : 0u;
             }
             break;
         case GenClass::Special: {

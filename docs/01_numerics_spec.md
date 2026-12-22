@@ -4,7 +4,7 @@ This document defines, bit for bit, the arithmetic implemented by the C++
 golden model (`model/`) and the RTL (`rtl/`). The default parameter values are
 our reading of published measurements of NVIDIA Ampere tensor cores. They are a
 **hypothesis**: `cuda/probes/` exists to confirm or refute each one on a real
-RTX 3050 (GA107), and `tcmma_fit` picks the parameter set that matches the GPU.
+RTX 3050 (GA107), and `tcmma fit` picks the parameter set that matches the GPU.
 
 ## 1. Operation
 
@@ -106,9 +106,11 @@ Applied identically in the model and the RTL:
 | any product is `inf * 0` | NaN |
 | both `+inf` and `-inf` among products and `c` | NaN |
 | otherwise, any infinite product or `c` | that infinity |
-| `S == 0` and every term is a zero with negative sign | `-0` |
-| `S == 0` otherwise | `+0` |
-| `S != 0` but the result underflows to zero | zero with the sign of `S` |
+| `S == 0`, whatever the signs of the terms (even all `-0`) | `+0` |
+| `S != 0` but the result underflows to zero | `+0` for either sign of `S` |
+
+Both zero rows are measured on the RTX 3050 (doc 04) and differ from IEEE 754,
+which gives `-0` when every term is `-0` and when a negative result underflows.
 
 The NaN payload produced by the GPU is not specified anywhere we found.
 `scripts/compare_dumps.py` treats any NaN as matching any NaN unless you pass
@@ -124,8 +126,13 @@ The NaN payload produced by the GPU is not specified anywhere we found.
 | `zero_in_emax` | false | true | `zero_in_emax` |
 | `trunc` | signmag | floor | `trunc_mode` |
 | `round` | rz | rne | `final_round` |
-| `overflow_to_inf` | true | false | `overflow` |
+| `overflow_to_inf` | true | false | `overflow` (BF16 only) |
 | subnormal inputs | supported | flushed | `subnormal_in` |
+
+FP16 cannot test `overflow_to_inf`: sixteen FP16 products add less than `2^36`,
+and the largest finite `c` is `2^104` short of `2^128`, so no finite FP16 input
+overflows. (`trunc = floor` is the exception, because it rounds small negative
+terms away from zero.)
 
 ## 8. Where each default comes from
 

@@ -237,7 +237,7 @@ static void test_specials() {
     CHECK(fp32_is_nan(run(d, F16, {0x7E00}, {h(1)}, 0)), "NaN input -> NaN");
     CHECK_EQ_HEX(run(d, F16, {0x7C00}, {h(-2)}, f32(5)), 0xFF800000u, "inf * -2 -> -inf");
     CHECK_EQ_HEX(run(d, F16, std::vector<uint16_t>(8, h(-0.0)), std::vector<uint16_t>(8, h(1)), 0x80000000u),
-                 0x80000000u, "all products -0 and c -0 -> -0");
+                 0u, "all products -0 and c -0 -> +0 (measured on the GPU)");
     CHECK_EQ_HEX(run(d, F16, {h(-0.0)}, {h(1)}, 0u), 0u, "-0 + +0 -> +0");
     CHECK_EQ_HEX(run(d, F16, {h(3), h(3)}, {h(5), h(-5)}, 0x80000000u), 0u, "x - x -> +0");
 }
@@ -253,8 +253,8 @@ static void test_overflow_and_subnormal_out() {
     CHECK_EQ_HEX(run(s, B, a, b, 0), 0x7F7FFFFFu, "overflow -> max finite (overflow_to_inf=0)");
     CHECK_EQ_HEX(run(d, B, {bf(std::ldexp(1, -70))}, {bf(std::ldexp(1, -70))}, 0), 0x00000200u,
                  "2^-140 -> FP32 subnormal 0x200");
-    CHECK_EQ_HEX(run(d, B, {bf(-std::ldexp(1, -100))}, {bf(std::ldexp(1, -100))}, 0), 0x80000000u,
-                 "-2^-200 underflows to -0 under RZ");
+    CHECK_EQ_HEX(run(d, B, {bf(-std::ldexp(1, -100))}, {bf(std::ldexp(1, -100))}, 0), 0u,
+                 "-2^-200 underflows to +0 (measured on the GPU)");
 }
 
 static void report_vs_ieee() {

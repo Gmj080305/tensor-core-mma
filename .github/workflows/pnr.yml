@@ -28,7 +28,8 @@ on:
       - ".github/workflows/pnr.yml"
 
 env:
-  ORFS_IMAGE: openroad/orfs:latest
+  # Same ORFS commit as the local build behind the checked-in results/pnr_*.md.
+  ORFS_IMAGE: openroad/orfs:26Q4-433-g7a57dddc8
 
 jobs:
   pnr:
@@ -51,8 +52,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # If any later step fails, the upload below must not ship the checked-in table
+      # as the result of this run.
+      - name: Remove the checked-in result table
+        run: rm -f "results/pnr_$PDK.md"
+
       - name: Pull ORFS image
-        run: docker pull "$ORFS_IMAGE" && docker image inspect "$ORFS_IMAGE" --format '{{.Created}}'
+        run: |
+          docker pull "$ORFS_IMAGE"
+          docker image inspect "$ORFS_IMAGE" --format '{{join .RepoDigests " "}} created {{.Created}}' \
+            | tee results/orfs_image.txt
 
       - name: RTL-to-GDS (${{ env.PDK }}, ${{ env.VARIANT }})
         run: |
@@ -76,6 +85,7 @@ jobs:
           name: pnr-${{ env.PDK }}-${{ env.VARIANT }}
           path: |
             results/pnr_${{ env.PDK }}.md
+            results/orfs_image.txt
             orfs_work/reports/
             orfs_work/logs/
             orfs_work/results/**/6_final.gds
@@ -93,15 +103,24 @@ jobs:
           pattern: pnr-*
           path: artifacts
       - name: Combine result tables
+        env:
+          PNR_RESULT: ${{ needs.pnr.result }}
         run: |
+          mkdir -p artifacts
           {
             echo "## OpenROAD results (one FDA lane)"
             echo
+            if [ "$PNR_RESULT" != success ]; then
+              echo "**Not every configuration finished (pnr: $PNR_RESULT). Those that failed have no row below.**"
+              echo
+            fi
             first=1
             for f in $(find artifacts -name 'pnr_*.md' | sort); do
-              if [ $first -eq 1 ]; then grep -E '^\| (variant|---)' "$f"; first=0; fi
+              if [ $first -eq 1 ]; then grep -E '^\|( variant|---)' "$f"; first=0; fi
               grep -E '^\| k' "$f" || true
             done
+            echo
+            echo "ORFS image: $(find artifacts -name orfs_image.txt -exec cat {} + | sort -u)"
             echo
             echo "Achievable clock period = constraint period - worst slack."
             echo "Download the artifacts for full reports and the final GDS."

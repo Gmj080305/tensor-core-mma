@@ -13,3 +13,6 @@ __pycache__/
 *.vcd
 *.fst
 orfs_work/
+*.log
+.venv/
+.vscode/

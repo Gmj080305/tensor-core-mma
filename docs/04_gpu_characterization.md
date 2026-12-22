@@ -5,26 +5,30 @@ parameters (doc 01) to what the hardware does. The RTL is then signed off
 against those parameters.
 
 **Status:** run on an RTX 3050 Laptop GPU (GA107, sm_86, driver 595.104,
-CUDA 12.0) on 2026-11-23. Full output: [results/summary.txt](../results/summary.txt).
+CUDA 12.0), first on 2026-11-23 and again on 2026-12-22. The table is the second
+run, which adds the `overflow_limit` and `zero_sign` families; all other results
+are byte-identical between the runs. Full output: [results/summary.txt](../results/summary.txt).
 
 | | FP16 | BF16 |
 |---|---|---|
-| Output elements compared | 211,200 | 211,712 |
-| Mismatches vs the default hypothesis | 1 | 1 |
+| Output elements compared | 211,456 | 212,224 |
+| Mismatches vs the default hypothesis | 0 | 0 |
 | WMMA vs `mma.sync` | bit-identical | bit-identical |
 
 Every numeric parameter of the default hypothesis is confirmed: 8-product
 blocks, a 24-bit alignment window, per-term truncation without sticky bits,
 round toward zero, subnormal inputs and outputs, overflow to infinity. The
-`mma.sync` layout self-check passes.
+overflow result rests on BF16 alone. FP16 products are too small to push an FP32
+sum past `2^128` (doc 01, section 7), so in FP16 the fit ranks
+`overflow_to_inf=1` and `=0` as an exact tie. The `mma.sync` layout self-check
+passes.
 
-The one mismatch per format is the `specials` probe where all 16 products are
-`(-0) x 1` and `c = -0`: the GPU returns `+0`, the model `-0`. The probe with
-`3 x 5 + 3 x (-5)` and `c = -0` returns `+0` on both. This is consistent with
-a datapath that sums in two's complement, which has a single zero, and never
-produces `-0` from an exact-zero sum. The model and RTL keep the IEEE rule
-(doc 01, section 6); matching the GPU would remove the `s0_zneg` logic in
-`tc_fda`.
+The GPU returned no `-0` in any probe. The first run exposed this: with all 16
+products `(-0) x 1` and `c = -0` the GPU returns `+0`, while the model then
+followed IEEE and returned `-0`. That is consistent with a datapath that sums in
+two's complement, which has a single zero. The `zero_sign` probes then showed
+that a negative sum too small for FP32 also comes out as `+0`. The model and RTL
+now return `+0` for every zero result (doc 01, section 6).
 
 ## Setup
 
@@ -41,7 +45,7 @@ bash scripts/run_gpu_characterization.sh sm_86
 The script runs these steps:
 
 1. Builds the model and `cuda/build/tc_probe`.
-2. Generates probes (`probes/fp16.bin`, `probes/bf16.bin`, about 825 tiles each, about 211,000 checked output elements per format).
+2. Generates probes (`probes/fp16.bin`, `probes/bf16.bin`, about 830 tiles each, about 212,000 checked output elements per format).
 3. Runs every tile through WMMA and through `mma.sync`.
 4. Evaluates the model with the default hypothesis.
 5. Compares the GPU and model results by family, then runs `tcmma fit`.
@@ -62,11 +66,18 @@ Results go to `results/` and a summary to `results/summary.txt`.
 | `align_ref_subnormal` | Does a subnormal input lower the reference exponent? | subnormal x 2^14 next to a small term |
 | `subnormal_in`, `subnormal_out` | Are subnormals supported or flushed? | exact tiny products, FP32 subnormal results |
 | `overflow` | Does `>= 2^128` give inf or the largest finite value? | BF16 sums near FP32 max |
-| `specials` | NaN, inf, -0 rules | table in doc 01 |
+| `overflow_limit` (FP16, `--extra`) | Does an FP16 sum next to the largest FP32 value stay finite? | c = +-max finite with 16 products of either sign |
+| `zero_sign` (BF16, `--extra`) | What sign does a negative sum get when it truncates to zero? | one or two negative products around `2^-149` in the last block |
+| `specials` | NaN, inf, zero-sign rules | table in doc 01 |
 | `random_*` | Everything at once | full random tiles |
 
 `make selftest` shows that these families separate every parameter value in
-the fit grid. If the 3050 matches the default hypothesis, the summary ends with:
+the fit grid, except `overflow_to_inf` where it has no effect: FP16 inputs, and
+`round=rne`.
+
+The two `--extra` families are added by `run_gpu_characterization.sh` but not by
+a plain `gen_probes.py` run, whose files stay identical to the ones the
+2026-11-23 GPU dumps were recorded from. If the 3050 matches the default hypothesis, the summary ends with:
 
 ```
 RESULT: the default hypothesis matches the GPU bit-exactly for FP16 and BF16.

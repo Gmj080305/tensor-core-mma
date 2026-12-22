@@ -14,7 +14,7 @@ mkdir -p results
 cmake -S model -B model/build -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build model/build -j >/dev/null
 make -C cuda ARCH="$ARCH" >/dev/null
-python3 cuda/probes/gen_probes.py --out probes --random-tiles 200
+python3 cuda/probes/gen_probes.py --out probes --random-tiles 200 --extra
 
 {
   echo "# GPU characterisation run, $(date -u +%Y-%m-%dT%H:%MZ)"
